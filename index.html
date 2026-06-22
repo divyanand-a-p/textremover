@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Remove Text Tool</title>
+<style>
+  :root {
+    --bg: #f6f5f2;
+    --paper: #ffffff;
+    --ink: #1d2230;
+    --ink-soft: #565d6e;
+    --line: #e3e1da;
+    --indigo: #2d3a8c;
+    --indigo-dark: #232c6e;
+    --green: #1f7a3f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 28px;
+  }
+  h1 { font-size: 19px; margin: 0 0 4px; color: var(--indigo-dark); }
+  p.subtitle { margin: 0 0 22px; font-size: 13px; color: var(--ink-soft); }
+
+  .wrap { max-width: 1100px; margin: 0 auto; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12.5px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.4px; }
+
+  textarea {
+    width: 100%;
+    resize: vertical;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: inherit;
+  }
+  textarea:focus { outline: 2px solid var(--indigo); outline-offset: 1px; }
+
+  .action-row { display: flex; align-items: center; gap: 12px; margin: 14px 0 22px; }
+
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--indigo);
+    color: #fff;
+  }
+  button:hover { background: var(--indigo-dark); }
+  button:active { transform: translateY(1px); }
+
+  .status { font-size: 12.5px; color: var(--green); font-weight: 600; }
+
+  .field.output label { color: var(--green); }
+  #output {
+    background: var(--paper);
+    min-height: 320px;
+  }
+
+  .copy-btn {
+    background: transparent;
+    color: var(--indigo);
+    border: 1px solid var(--line);
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .copy-btn:hover { background: #fff; }
+</style>
+</head>
+<body>
+
+  <div class="wrap">
+    <h1>Remove Text Tool</h1>
+    <p class="subtitle">Paste your content and the text to remove. Click Remove. That's it — nothing else happens, nothing is sent anywhere.</p>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="content">Your Content</label>
+        <textarea id="content" rows="18" placeholder="Paste your full MCQ content here..."></textarea>
+      </div>
+      <div class="field">
+        <label for="removeText">Text To Remove</label>
+        <textarea id="removeText" rows="18" placeholder="Paste the repeated paragraph / instructions you want removed. If it appears multiple times in Your Content, every occurrence gets removed."></textarea>
+      </div>
+    </div>
+
+    <div class="action-row">
+      <button id="removeBtn">Remove</button>
+      <span class="status" id="status"></span>
+    </div>
+
+    <div class="field output">
+      <label for="output">Result</label>
+      <textarea id="output" rows="18" readonly placeholder="Cleaned content will appear here..."></textarea>
+      <div style="margin-top: 8px;">
+        <button class="copy-btn" id="copyBtn">Copy Result</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  const contentBox = document.getElementById('content');
+  const removeBox = document.getElementById('removeText');
+  const outputBox = document.getElementById('output');
+  const status = document.getElementById('status');
+
+  /** Escapes a string for safe use inside a RegExp. */
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /** Removes ALL case-insensitive occurrences of `needle` from `haystack`. */
+  function removeAllOccurrences(haystack, needle) {
+    if (!needle) return haystack;
+    const pattern = new RegExp(escapeRegExp(needle), 'gi');
+    return haystack.replace(pattern, '');
+  }
+
+  /**
+   * Removes every occurrence of the "remove text" from the content, no matter
+   * how many times it appears.
+   *
+   * Handles it two ways so it works whether the unwanted paragraph is pasted
+   * as one multi-line block or as separate lines:
+   *   1) Removes the WHOLE block verbatim, every time it occurs.
+   *   2) Removes each individual non-empty line of the block, every time
+   *      THAT line occurs on its own elsewhere in the content.
+   */
+  function removeText(content, removeBlockRaw) {
+    let result = String(content || '');
+    const removeBlock = String(removeBlockRaw || '').trim();
+    if (!removeBlock) return result;
+
+    // 1) Remove the entire block wherever it appears (repeated or not).
+    result = removeAllOccurrences(result, removeBlock);
+
+    // 2) Also remove each individual line from the remove box, everywhere it appears.
+    const lines = removeBlock
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+
+    for (const line of lines) {
+      result = removeAllOccurrences(result, line);
+    }
+
+    // Light cleanup: collapse blank lines left behind by the removal, but
+    // don't touch spacing/wording inside the remaining content otherwise.
+    result = result
+      .split('\n')
+      .map((line) => line.replace(/[ \t]+$/g, ''))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+
+    return result;
+  }
+
+  document.getElementById('removeBtn').addEventListener('click', () => {
+    const cleaned = removeText(contentBox.value, removeBox.value);
+    outputBox.value = cleaned;
+    status.textContent = 'Done.';
+    setTimeout(() => { status.textContent = ''; }, 2500);
+  });
+
+  document.getElementById('copyBtn').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(outputBox.value);
+      status.textContent = 'Copied to clipboard.';
+    } catch {
+      outputBox.select();
+      document.execCommand('copy');
+      status.textContent = 'Copied to clipboard.';
+    }
+    setTimeout(() => { status.textContent = ''; }, 2500);
+  });
+
+})();
+</script>
+
+</body>
+</html>
